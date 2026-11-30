@@ -1,10 +1,8 @@
 package uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient
 
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.core.ParameterizedTypeReference
 import org.springframework.http.MediaType
-import org.springframework.security.oauth2.client.web.reactive.function.client.ServletOAuth2AuthorizedClientExchangeFilterFunction.clientRegistrationId
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
@@ -13,13 +11,10 @@ import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.o
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.offendersearch.SearchRequest
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.offendersearch.SearchResponse
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.offendersearch.SearchResponses
-import java.time.Duration
 
 @Component
 class OffenderSearchClient(
   @param:Qualifier("offenderSearchWebClient") private val webClient: WebClient,
-  @param:Value("\${offender-search.disable-authentication:false}") private val disableAuthentication: Boolean,
-  @param:Value("\${offender-search.timeout:10s}") private val timeout: Duration,
 ) {
   fun match(body: MatchRequest): Mono<MatchResponse> = logServiceCall(
     operation = "Offender Search POST match",
@@ -34,7 +29,6 @@ class OffenderSearchClient(
     post("/match").bodyValue(body).retrieve().bodyToMono(MatchResponse::class.java)
       .switchIfEmpty(Mono.error(IllegalStateException("Offender Search returned an empty match response")))
   }
-    .timeout(timeout)
     .retryWhen(serviceClientRetry("Offender Search match"))
 
   fun search(crn: String): Mono<SearchResponses> = logServiceCall(
@@ -52,11 +46,9 @@ class OffenderSearchClient(
       .switchIfEmpty(Mono.error(IllegalStateException("Offender Search returned an empty search response")))
       .map { SearchResponses(it) }
   }
-    .timeout(timeout)
     .retryWhen(serviceClientRetry("Offender Search search"))
 
-  private fun post(path: String): WebClient.RequestBodySpec {
-    val request = webClient.post().uri(path).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
-    return if (disableAuthentication) request else request.attributes(clientRegistrationId("offender-search-client"))
-  }
+  private fun post(path: String): WebClient.RequestBodySpec = webClient.post().uri(path)
+    .contentType(MediaType.APPLICATION_JSON)
+    .accept(MediaType.APPLICATION_JSON)
 }

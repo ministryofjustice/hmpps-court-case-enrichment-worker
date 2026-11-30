@@ -95,7 +95,7 @@ class DefendantEnrichmentWorkflowTest {
     val timeout = Duration.ofSeconds(10)
     val enrichment = DefendantEnrichmentService(
       CprClient(webClient),
-      OffenderSearchClient(webClient, true, timeout),
+      OffenderSearchClient(webClient),
     )
     val job = DefendantEnrichmentJobService(
       EnrichmentTargetService(CourtCaseServiceClient(webClient, timeout)),
