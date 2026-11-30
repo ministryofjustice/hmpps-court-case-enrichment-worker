@@ -7,7 +7,7 @@ generic-service:
   batchjobs:
     - name: enrich-defendants
       type: ENRICH_DEFENDANTS
-      schedule: "0 7 * * *"
+      schedule: "0 7 * * 1-5"
       suspend: false
 
   ingress:
