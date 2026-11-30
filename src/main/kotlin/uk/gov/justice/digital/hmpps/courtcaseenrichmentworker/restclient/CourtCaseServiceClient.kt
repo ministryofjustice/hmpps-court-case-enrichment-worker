@@ -4,7 +4,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.MediaType
-import org.springframework.security.oauth2.client.web.reactive.function.client.ServletOAuth2AuthorizedClientExchangeFilterFunction.clientRegistrationId
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.WebClientResponseException
@@ -33,7 +32,6 @@ class CourtCaseServiceClient(
     webClient.post()
       .uri { builder -> builder.path(postEnrichmentUrl).build() }
       .contentType(MediaType.APPLICATION_JSON)
-      .attributes(clientRegistrationId("court-case-service-client"))
       .bodyValue(body)
       .exchangeToMono { response ->
         if (response.statusCode().is2xxSuccessful) {
@@ -103,7 +101,6 @@ class CourtCaseServiceClient(
         builder.build()
       }
       .accept(MediaType.APPLICATION_JSON)
-      .attributes(clientRegistrationId("court-case-service-client"))
       .retrieve()
       .bodyToMono(responseType)
       .switchIfEmpty(Mono.error(IllegalStateException("Court Case Service returned an empty response")))

@@ -28,16 +28,11 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.LoggerFactory
 import org.springframework.core.codec.DecodingException
 import org.springframework.http.HttpStatus
-import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService
-import org.springframework.security.oauth2.client.registration.ClientRegistration
-import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository
-import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.WebClientResponseException
 import reactor.core.publisher.Mono
 import reactor.test.StepVerifier
-import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.config.CourtCaseServiceWebClientConfiguration
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentSourceType
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentStatus
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.courtcase.PersistEnrichmentResultRequest
@@ -50,6 +45,7 @@ import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.c
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.courtcase.PersistedOffenderDetails
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.courtcase.PersistedOffenderMatch
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.courtcase.PersistedProbationDetails
+import uk.gov.justice.hmpps.kotlin.auth.unauthenticatedWebClient
 import java.time.Duration
 import java.time.LocalDate
 import java.util.concurrent.TimeoutException
@@ -70,12 +66,6 @@ class CourtCaseServiceClientTest {
     appender.start()
     logger.addAppender(appender)
     server.start()
-    server.stubFor(
-      post(urlEqualTo("/oauth/token")).willReturn(
-        aResponse().withHeader("Content-Type", "application/json")
-          .withBody("""{"access_token":"service-token","token_type":"bearer","expires_in":3600}"""),
-      ),
-    )
     createClient()
   }
 
@@ -88,7 +78,7 @@ class CourtCaseServiceClientTest {
   }
 
   @Test
-  fun `gets defendant IDs with court filter and service token`() {
+  fun `gets defendant IDs with court filter`() {
     stubResponse(
       "/enrichment-targets/defendant-ids",
       """{"defendantIds":["defendant-id"]}""",
@@ -101,10 +91,8 @@ class CourtCaseServiceClientTest {
       getRequestedFor(urlPathEqualTo("/enrichment-targets/defendant-ids"))
         .withQueryParam("fromDate", equalTo("2026-10-09"))
         .withQueryParam("toDate", equalTo("2026-10-23"))
-        .withQueryParam("courtCode", equalTo("B10JQ"))
-        .withHeader("Authorization", equalTo("Bearer service-token")),
+        .withQueryParam("courtCode", equalTo("B10JQ")),
     )
-    server.verify(postRequestedFor(urlEqualTo("/oauth/token")).withRequestBody(equalTo("grant_type=client_credentials")))
   }
 
   @Test
@@ -199,7 +187,7 @@ class CourtCaseServiceClientTest {
 
   @ParameterizedTest
   @EnumSource(EnrichmentSourceType::class)
-  fun `persists one clean result for each source using a service token`(source: EnrichmentSourceType) {
+  fun `persists one clean result for each source`(source: EnrichmentSourceType) {
     server.stubFor(post(urlEqualTo("/enrichment-results")).willReturn(aResponse().withStatus(204)))
 
     client.persistEnrichmentResult(
@@ -238,7 +226,6 @@ class CourtCaseServiceClientTest {
       1,
       postRequestedFor(urlEqualTo("/enrichment-results"))
         .withHeader("Content-Type", equalTo("application/json"))
-        .withHeader("Authorization", equalTo("Bearer service-token"))
         .withRequestBody(
           equalToJson(
             """
@@ -273,7 +260,6 @@ class CourtCaseServiceClientTest {
           ),
         ),
     )
-    server.verify(1, postRequestedFor(urlEqualTo("/oauth/token")))
   }
 
   @ParameterizedTest
@@ -458,10 +444,7 @@ class CourtCaseServiceClientTest {
 
   @Test
   fun `times out writes without retrying a potentially completed update`() {
-    stubResponse("/enrichment-targets/cids", """{"cIds":[]}""")
     createClient(persistenceTimeout = Duration.ofMillis(500))
-    client.getCids(fromDate, toDate, "B10JQ").block()
-    server.resetRequests()
     server.stubFor(
       post(urlEqualTo("/enrichment-results"))
         .willReturn(aResponse().withFixedDelay(2000).withStatus(204)),
@@ -491,18 +474,11 @@ class CourtCaseServiceClientTest {
     postEnrichmentUrl: String = "/enrichment-results",
     persistenceTimeout: Duration = Duration.ofSeconds(60),
   ) {
-    val registration = ClientRegistration.withRegistrationId("court-case-service-client")
-      .clientId("worker-client")
-      .clientSecret("test-secret")
-      .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
-      .tokenUri("${server.baseUrl()}/oauth/token")
-      .build()
-    val repository = InMemoryClientRegistrationRepository(registration)
-    val configuration = CourtCaseServiceWebClientConfiguration(
-      server.baseUrl(),
-      repository,
-      InMemoryOAuth2AuthorizedClientService(repository),
+    client = CourtCaseServiceClient(
+      WebClient.builder().unauthenticatedWebClient(url = server.baseUrl(), timeout = Duration.ofSeconds(60)),
+      timeout,
+      postEnrichmentUrl,
+      persistenceTimeout,
     )
-    client = CourtCaseServiceClient(configuration.courtCaseServiceWebClient(WebClient.builder()), timeout, postEnrichmentUrl, persistenceTimeout)
   }
 }

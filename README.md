@@ -235,7 +235,6 @@ Do not use a username-required client or fabricate a user identity for the batch
 Preprod and prod require these variables at startup.
 Local dev credentials are placeholders and must be overridden for live calls.
 `OFFENDER_SEARCH_BASE_URL` is configured for each environment in Helm.
-For local mocking, override it and set `OFFENDER_SEARCH_DISABLE_AUTHENTICATION=true`.
 
 ### Court Case Service client
 

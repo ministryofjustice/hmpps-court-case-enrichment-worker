@@ -93,5 +93,4 @@ court-case-service:
 
 offender-search:
   base-url: ${OFFENDER_SEARCH_BASE_URL}
-  disable-authentication: ${OFFENDER_SEARCH_DISABLE_AUTHENTICATION:false}
   timeout: 10s
