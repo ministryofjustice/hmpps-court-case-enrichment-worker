@@ -124,7 +124,13 @@ class DefendantEnrichmentService(
 
   private fun buildWarnings(crns: List<String>, offenderSearchResultsByCrn: Map<String, List<SearchResponse>>) = buildList {
     if (crns.size > 1) add("CPR has multiple CRNs; no exact offender or probation details were selected")
-    if (offenderSearchResultsByCrn.values.any { it.size != 1 }) add("Offender Search did not return exactly one response for every CPR CRN")
+    offenderSearchResultsByCrn.forEach { (crn, responses) ->
+      when (responses.size) {
+        1 -> Unit
+        0 -> add("Offender Search returned no records for CPR CRN $crn")
+        else -> add("Offender Search returned ${responses.size} records for CPR CRN $crn; expected exactly one")
+      }
+    }
   }
 
   private fun logEnrichmentResult(result: EnrichmentResult) {
