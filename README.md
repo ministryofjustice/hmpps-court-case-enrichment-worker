@@ -198,8 +198,8 @@ Callers supply the match request; the other service's domain-dependent factory
 has not been copied.
 
 Both operations use the `offender-search-client` OAuth client-credentials
-registration, a 10-second timeout per attempt, and up to three retries with
-exponential backoff for transport errors, timeouts, and HTTP 5xx responses.
+registration, a 10-second timeout per attempt, and the shared `http-client.retry`
+settings (exponential backoff with jitter) for transport errors, timeouts, and HTTP 5xx responses.
 HTTP 4xx (including 429), malformed responses, and empty response bodies are
 propagated without retrying. A JSON `[]` is a valid empty search result.
 Retry logs do not include personal data or request bodies.
@@ -253,7 +253,7 @@ to call the deployed service.
 
 `COURT_CASE_SERVICE_BASE_URL` is configured per environment in Helm.
 `court-case-service.timeout` defaults to 10 seconds per attempt.
-Transport failures, timeouts, and HTTP 5xx responses receive up to three retries;
+Transport failures, timeouts, and HTTP 5xx responses are retried using the shared `http-client.retry` settings;
 other HTTP errors and malformed/empty responses are propagated.
 
 #### Enrichment persistence
@@ -261,7 +261,7 @@ other HTTP errors and malformed/empty responses are propagated.
 `CourtCaseServiceClient.persistEnrichmentResult(PersistEnrichmentResultRequest)`
 posts one clean result per target using the same CCS service OAuth registration.
 The path is **`POST /enrichment-results`**, configurable with
-`COURT_CASE_SERVICE_POST_ENRICHMENT_URL`. The batch job calls this method
+`court-case-service.post-enrichment-url`. The batch job calls this method
 immediately after enriching each target.
 
 The request distinguishes `COMMON_PLATFORM` defendant IDs from `LIBRA` cIDs

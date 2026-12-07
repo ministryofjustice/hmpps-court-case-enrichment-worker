@@ -15,6 +15,7 @@ import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.o
 @Component
 class OffenderSearchClient(
   @param:Qualifier("offenderSearchWebClient") private val webClient: WebClient,
+  private val retry: ServiceClientRetry,
 ) {
   fun match(body: MatchRequest): Mono<MatchResponse> = logServiceCall(
     operation = "Offender Search POST match",
@@ -29,7 +30,7 @@ class OffenderSearchClient(
     post("/match").bodyValue(body).retrieve().bodyToMono(MatchResponse::class.java)
       .switchIfEmpty(Mono.error(IllegalStateException("Offender Search returned an empty match response")))
   }
-    .retryWhen(serviceClientRetry("Offender Search match"))
+    .retryWhen(retry.forService("Offender Search match"))
 
   fun search(crn: String): Mono<SearchResponses> = logServiceCall(
     operation = "Offender Search POST search",
@@ -46,7 +47,7 @@ class OffenderSearchClient(
       .switchIfEmpty(Mono.error(IllegalStateException("Offender Search returned an empty search response")))
       .map { SearchResponses(it) }
   }
-    .retryWhen(serviceClientRetry("Offender Search search"))
+    .retryWhen(retry.forService("Offender Search search"))
 
   private fun post(path: String): WebClient.RequestBodySpec = webClient.post().uri(path)
     .contentType(MediaType.APPLICATION_JSON)

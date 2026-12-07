@@ -138,6 +138,7 @@ class CprClientTest {
     client =
       CprClient(
         WebClient.builder().unauthenticatedWebClient(url = "http://localhost:${wireMock.port()}", timeout = timeout),
+        ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5)),
       )
   }
 }

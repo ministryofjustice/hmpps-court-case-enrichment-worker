@@ -274,7 +274,7 @@ class CourtCaseServiceClientTest {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = [302, 400, 401, 403, 404, 409, 429, 500, 503])
+  @ValueSource(ints = [302, 400, 401, 403, 404, 409, 429])
   fun `propagates unsuccessful writes without retrying`(status: Int) {
     server.stubFor(
       post(urlEqualTo("/enrichment-results"))
@@ -294,6 +294,22 @@ class CourtCaseServiceClientTest {
       .contains("responseBytes=14", "responseErrorHints=[]", "responseFieldHints=[]")
       .doesNotContain("write rejected", "target-123")
     assertThat(appender.list.single().throwableProxy).isNull()
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = [500, 503])
+  fun `retries server errors on writes three times`(status: Int) {
+    server.stubFor(
+      post(urlEqualTo("/enrichment-results"))
+        .willReturn(aResponse().withStatus(status).withBody("write rejected")),
+    )
+
+    val error = assertThrows(WebClientResponseException::class.java) {
+      client.persistEnrichmentResult(persistenceRequest()).block()
+    }
+
+    assertEquals(status, error.statusCode.value())
+    server.verify(4, postRequestedFor(urlEqualTo("/enrichment-results")))
   }
 
   @Test
@@ -421,7 +437,7 @@ class CourtCaseServiceClientTest {
             .thenReturn(ClientResponse.create(HttpStatus.NO_CONTENT).build())
         }
         .build()
-      CourtCaseServiceClient(webClient, Duration.ofSeconds(10))
+      CourtCaseServiceClient(webClient, Duration.ofSeconds(10), postEnrichmentUrl = "/enrichment-results", persistenceTimeout = Duration.ofSeconds(60), retry = ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5)))
         .persistEnrichmentResult(persistenceRequest())
     }
       .thenAwait(Duration.ofSeconds(59))
@@ -432,7 +448,7 @@ class CourtCaseServiceClientTest {
   fun `default persistence timeout expires after 60 seconds`() {
     StepVerifier.withVirtualTime {
       val webClient = WebClient.builder().exchangeFunction { Mono.never() }.build()
-      CourtCaseServiceClient(webClient, Duration.ofSeconds(10))
+      CourtCaseServiceClient(webClient, Duration.ofSeconds(10), postEnrichmentUrl = "/enrichment-results", persistenceTimeout = Duration.ofSeconds(60), retry = ServiceClientRetry(maxRetries = 0, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5)))
         .persistEnrichmentResult(persistenceRequest())
     }
       .expectSubscription()
@@ -443,7 +459,7 @@ class CourtCaseServiceClientTest {
   }
 
   @Test
-  fun `times out writes without retrying a potentially completed update`() {
+  fun `retries timed out writes three times`() {
     createClient(persistenceTimeout = Duration.ofMillis(500))
     server.stubFor(
       post(urlEqualTo("/enrichment-results"))
@@ -453,7 +469,7 @@ class CourtCaseServiceClientTest {
     val error = assertThrows(RuntimeException::class.java) { client.persistEnrichmentResult(persistenceRequest()).block() }
 
     assertTrue(error.cause is TimeoutException)
-    server.verify(1, postRequestedFor(urlEqualTo("/enrichment-results")))
+    server.verify(4, postRequestedFor(urlEqualTo("/enrichment-results")))
   }
 
   private fun persistenceRequest(source: EnrichmentSourceType = EnrichmentSourceType.COMMON_PLATFORM) = PersistEnrichmentResultRequest(
@@ -479,6 +495,7 @@ class CourtCaseServiceClientTest {
       timeout,
       postEnrichmentUrl,
       persistenceTimeout,
+      retry = ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5)),
     )
   }
 }

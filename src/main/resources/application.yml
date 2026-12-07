@@ -82,13 +82,19 @@ springdoc:
   swagger-ui:
     enabled: false
 
+http-client:
+  retry:
+    max-retries: 3
+    initial-backoff: 1s
+    max-backoff: 15s
+
 person-record-service:
   timeout: 10s
 
 court-case-service:
   timeout: 10s
-  persistence-timeout: ${COURT_CASE_SERVICE_PERSISTENCE_TIMEOUT:60s}
-  post-enrichment-url: ${COURT_CASE_SERVICE_POST_ENRICHMENT_URL:/enrichment-results}
+  persistence-timeout: 60s
+  post-enrichment-url: /enrichment-results
 
 offender-search:
   timeout: 10s

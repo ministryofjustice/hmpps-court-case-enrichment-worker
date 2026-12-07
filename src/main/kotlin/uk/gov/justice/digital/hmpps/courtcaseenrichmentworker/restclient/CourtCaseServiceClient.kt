@@ -18,8 +18,9 @@ import java.time.LocalDate
 class CourtCaseServiceClient(
   @param:Qualifier("courtCaseServiceWebClient") private val webClient: WebClient,
   @param:Value("\${court-case-service.timeout:10s}") private val timeout: Duration,
-  @param:Value("\${court-case-service.post-enrichment-url:/enrichment-results}") private val postEnrichmentUrl: String = "/enrichment-results",
-  @param:Value("\${court-case-service.persistence-timeout:60s}") private val persistenceTimeout: Duration = Duration.ofSeconds(60),
+  @param:Value("\${court-case-service.post-enrichment-url}") private val postEnrichmentUrl: String,
+  @param:Value("\${court-case-service.persistence-timeout}") private val persistenceTimeout: Duration,
+  private val retry: ServiceClientRetry,
 ) {
   fun persistEnrichmentResult(body: PersistEnrichmentResultRequest): Mono<Void> = Mono.defer {
     require(body.targetId.isNotBlank()) { "targetId must not be blank" }
@@ -45,6 +46,7 @@ class CourtCaseServiceClient(
       }
   }
     .timeout(persistenceTimeout)
+    .retryWhen(retry.forService("Court Case Service persistence"))
 
   private fun logPersistenceFailure(body: PersistEnrichmentResultRequest, error: WebClientResponseException) {
     val responseText = error.responseBodyAsString.replace("\\\"", "\"")
@@ -106,7 +108,7 @@ class CourtCaseServiceClient(
       .switchIfEmpty(Mono.error(IllegalStateException("Court Case Service returned an empty response")))
   }
     .timeout(timeout)
-    .retryWhen(serviceClientRetry("Court Case Service"))
+    .retryWhen(retry.forService("Court Case Service"))
 
   companion object {
     private val log = LoggerFactory.getLogger(CourtCaseServiceClient::class.java)
