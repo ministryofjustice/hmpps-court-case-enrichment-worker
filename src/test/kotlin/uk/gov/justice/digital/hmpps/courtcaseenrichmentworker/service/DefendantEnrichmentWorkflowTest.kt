@@ -28,8 +28,8 @@ import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentSo
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentStatus
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.CourtCaseServiceClient
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.CprClient
-import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.ServiceClientRetry
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.OffenderSearchClient
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.ServiceClientRetry
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
