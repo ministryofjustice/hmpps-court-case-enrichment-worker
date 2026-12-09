@@ -6,7 +6,7 @@ generic-service:
     - name: enrich-defendants
       type: ENRICH_DEFENDANTS
       schedule: "0 3 * * *"
-      suspend: true
+      suspend: false
 
   ingress:
     host: court-case-enrichment-worker.hmpps.service.justice.gov.uk
