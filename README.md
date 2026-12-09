@@ -78,8 +78,10 @@ By default Prometheus alerts are created in the application namespaces to monito
 application is crash looping, there are a significant number of errors from the ingress. Since Prometheus runs in
 cloud platform AlertManager needs to be setup first with your channel. Please see
 [Create your own custom alerts](https://user-guide.cloud-platform.service.justice.gov.uk/documentation/monitoring-an-app/how-to-create-alarms.html)
-in the Cloud Platform user guide. Once that is setup then the `custom severity label` can be used for
-`alertSeverity` in the `helm_deploy/values-*.yaml` configuration.
+in the Cloud Platform user guide. Once that is set up, the `custom severity label` can be used for
+`alertSeverityOverride` in the `helm_deploy/values-*.yaml` configuration. The existing overrides preserve this
+service's custom alert routing. Without an override, the chart uses `hmpps_alerts_prod` for production and
+`hmpps_alerts_nonprod` for other environments, with alerts forwarded through the HMPPS Slack relay.
 
 Normally it is worth setting up two separate labels and therefore two separate slack channels - one for your production
 alerts and one for your non-production alerts. Using the same channel can mean that production alerts are sometimes
