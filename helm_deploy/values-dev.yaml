@@ -50,4 +50,4 @@ generic-service:
 # See https://user-guide.cloud-platform.service.justice.gov.uk/documentation/monitoring-an-app/how-to-create-alarms.html#creating-your-own-custom-alerts
 generic-prometheus-alerts:
   businessHoursOnly: true
-  alertSeverity: probation_in_court_alerts_dev
+  alertSeverityOverride: probation_in_court_alerts_dev
