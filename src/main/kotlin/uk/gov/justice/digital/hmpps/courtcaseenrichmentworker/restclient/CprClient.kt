@@ -11,6 +11,7 @@ import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.c
 @Component
 class CprClient(
   @param:Qualifier("personRecordServiceWebClient") private val webClient: WebClient,
+  private val retry: ServiceClientRetry,
 ) {
   fun getCommonPlatformPerson(defendantId: String): Mono<CprDefendant> = getCprRecord(
     "/person/commonplatform/{id}",
@@ -44,5 +45,5 @@ class CprClient(
         else -> response.createException().flatMap { Mono.error(it) }
       }
     }
-    .retryWhen(serviceClientRetry("CPR service"))
+    .retryWhen(retry.forService("CPR service"))
 }

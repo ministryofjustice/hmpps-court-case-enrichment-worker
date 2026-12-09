@@ -11,8 +11,7 @@ import java.time.Duration
 @Configuration
 class CourtCaseServiceWebClientConfiguration(
   @param:Value("\${court-case-service.base-url}") private val baseUrl: String,
-  // The longest timeout used by the client, so it never pre-empts the per-call timeouts in CourtCaseServiceClient
-  @param:Value("\${court-case-service.persistence-timeout:60s}") private val timeout: Duration,
+  @param:Value("\${court-case-service.persistence-timeout}") private val timeout: Duration,
 ) {
   @Bean
   fun courtCaseServiceWebClient(

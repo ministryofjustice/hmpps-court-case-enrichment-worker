@@ -29,6 +29,7 @@ import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentSt
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.CourtCaseServiceClient
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.CprClient
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.OffenderSearchClient
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.ServiceClientRetry
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -94,14 +95,14 @@ class DefendantEnrichmentWorkflowTest {
     val webClient = WebClient.builder().baseUrl(server.baseUrl()).build()
     val timeout = Duration.ofSeconds(10)
     val enrichment = DefendantEnrichmentService(
-      CprClient(webClient),
-      OffenderSearchClient(webClient),
+      CprClient(webClient, ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5))),
+      OffenderSearchClient(webClient, ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5))),
     )
     val job = DefendantEnrichmentJobService(
-      EnrichmentTargetService(CourtCaseServiceClient(webClient, timeout)),
+      EnrichmentTargetService(CourtCaseServiceClient(webClient, timeout, postEnrichmentUrl = "/enrichment-results", persistenceTimeout = Duration.ofSeconds(60), retry = ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5)))),
       Clock.fixed(Instant.parse("2026-10-14T04:00:00Z"), ZoneOffset.UTC),
       enrichment,
-      CourtCaseServiceClient(webClient, timeout),
+      CourtCaseServiceClient(webClient, timeout, postEnrichmentUrl = "/enrichment-results", persistenceTimeout = Duration.ofSeconds(60), retry = ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5))),
       DefendantEnrichmentProperties().apply { courtCodes = listOf("B03DE") },
     )
 

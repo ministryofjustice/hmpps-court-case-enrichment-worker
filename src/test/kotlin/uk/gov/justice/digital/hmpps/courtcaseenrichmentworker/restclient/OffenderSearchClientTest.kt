@@ -173,6 +173,7 @@ class OffenderSearchClientTest {
   private fun createClient(timeout: Duration = Duration.ofSeconds(10)) {
     client = OffenderSearchClient(
       WebClient.builder().unauthenticatedWebClient(url = server.baseUrl(), timeout = timeout),
+      ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5)),
     )
   }
 
