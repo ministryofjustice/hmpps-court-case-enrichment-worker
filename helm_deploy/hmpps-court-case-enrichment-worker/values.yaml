@@ -45,6 +45,10 @@ generic-service:
       COURT_CASE_SERVICE_CLIENT_SECRET: "nomis-oauth-client-secret"
       OFFENDER_SEARCH_CLIENT_ID: "nomis-oauth-client-id"
       OFFENDER_SEARCH_CLIENT_SECRET: "nomis-oauth-client-secret"
+    cpr-match-updated-queue-credentials:
+      HMPPS_SQS_QUEUES_CPRMATCHUPDATED_QUEUE_NAME: "sqs_name"
+    cpr-match-updated-dlq-credentials:
+      HMPPS_SQS_QUEUES_CPRMATCHUPDATED_DLQ_NAME: "sqs_name"
 
 generic-prometheus-alerts:
   targetApplication: hmpps-court-case-enrichment-worker
