@@ -5,25 +5,31 @@ import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import tools.jackson.databind.ObjectMapper
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.TelemetryService
 
 @ConditionalOnProperty(name = ["cpr-match-updated.enabled"], havingValue = "true")
 @Service
-class CprMatchUpdatedListener(private val jsonMapper: ObjectMapper) {
+class CprMatchUpdatedListener(
+  private val jsonMapper: ObjectMapper,
+  private val telemetryService: TelemetryService,
+) {
 
   @SqsListener("cprmatchupdated", factory = "hmppsQueueContainerFactoryProxy")
   fun onMessage(message: String) {
     val notification = jsonMapper.readValue(message, SnsNotification::class.java)
     val event = parseMessage(notification)
     val identifiers = event.personReference.identifiers
-    val defendantIdCount = identifiers.count { it.type == "defendantId" }
-    val cIdCount = identifiers.count { it.type == "cId" }
+    val defendantIds = identifiers.filter { it.type == "defendantId" }.map { it.value }
+    val cIds = identifiers.filter { it.type == "cId" }.map { it.value }
 
-    if (defendantIdCount > 0 || cIdCount > 0) {
+    telemetryService.trackCprMatchUpdated(notification.messageId, defendantIds, cIds)
+
+    if (defendantIds.isNotEmpty() || cIds.isNotEmpty()) {
       LOG.info(
         "Received relevant CPR match-updated event messageId={} defendantIds={} cIds={}; enrichment not yet implemented",
         notification.messageId,
-        defendantIdCount,
-        cIdCount,
+        defendantIds.size,
+        cIds.size,
       )
     } else {
       LOG.info(
