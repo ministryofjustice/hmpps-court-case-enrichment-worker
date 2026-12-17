@@ -1,0 +1,128 @@
+package uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.listener
+
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
+import tools.jackson.core.JacksonException
+import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.time.Instant
+
+class CprMatchUpdatedListenerTest {
+  private val jsonMapper = jacksonObjectMapper()
+  private val listener = CprMatchUpdatedListener(jsonMapper)
+  private val logger = LoggerFactory.getLogger(CprMatchUpdatedListener.Companion::class.java) as Logger
+  private val appender = ListAppender<ILoggingEvent>()
+
+  @BeforeEach
+  fun captureLogs() {
+    appender.start()
+    logger.addAppender(appender)
+  }
+
+  @AfterEach
+  fun stopCapturingLogs() {
+    logger.detachAppender(appender)
+    appender.stop()
+  }
+
+  @Test
+  fun `deserializes the SNS envelope and all event fields`() {
+    val message = notification(
+      """
+      {
+        "eventType": "core-person-record.match.updated",
+        "version": 1,
+        "occurredAt": "2026-12-17T08:41:15.388002869Z",
+        "description": "A person record match has changed",
+        "personReference": {
+          "identifiers": [
+            {"type": "prisonNumber", "value": "A1234BC", "additionalField": true},
+            {"type": "CRN", "value": "X123456"}
+          ],
+          "additionalField": true
+        },
+        "additionalField": true
+      }
+      """.trimIndent(),
+    )
+
+    assertEquals(
+      CprMatchUpdatedEvent(
+        eventType = "core-person-record.match.updated",
+        version = 1,
+        occurredAt = Instant.parse("2026-12-17T08:41:15.388002869Z"),
+        description = "A person record match has changed",
+        personReference = PersonReference(
+          listOf(PersonIdentifier("prisonNumber", "A1234BC"), PersonIdentifier("CRN", "X123456")),
+        ),
+      ),
+      listener.parseMessage(jsonMapper.readValue(message, SnsNotification::class.java)),
+    )
+    listener.onMessage(message)
+  }
+
+  @Test
+  fun `accepts a single identifier and preserves other identifier types`() {
+    val singleIdentifier = event("""[{"type":"prisonNumber","value":"A1234BC"}]""")
+    val defendantId = event("""[{"type":"defendantId","value":"123"},{"type":"CRN","value":"X123456"}]""")
+    val unknownIdentifier = event("""[{"type":"futureType","value":"value"}]""")
+
+    assertEquals(listOf(PersonIdentifier("prisonNumber", "A1234BC")), listener.parseMessage(SnsNotification("message-id", singleIdentifier)).personReference.identifiers)
+    assertEquals(listOf(PersonIdentifier("defendantId", "123"), PersonIdentifier("CRN", "X123456")), listener.parseMessage(SnsNotification("message-id", defendantId)).personReference.identifiers)
+    assertEquals(listOf(PersonIdentifier("futureType", "value")), listener.parseMessage(SnsNotification("message-id", unknownIdentifier)).personReference.identifiers)
+  }
+
+  @Test
+  fun `logs relevant and ignored events at info without identifier values`() {
+    listOf(
+      """[{"type":"defendantId","value":"defendant-secret"},{"type":"CRN","value":"crn-secret"}]""",
+      """[{"type":"cId","value":"cid-secret"}]""",
+      """[{"type":"defendantId","value":"defendant-secret"},{"type":"cId","value":"cid-secret"}]""",
+      """[{"type":"prisonNumber","value":"prison-secret"},{"type":"CRN","value":"crn-secret"}]""",
+      "[]",
+    ).forEach { listener.onMessage(notification(event(it))) }
+
+    assertEquals(List(5) { Level.INFO }, appender.list.map { it.level })
+    assertEquals(
+      listOf(
+        "Received relevant CPR match-updated event messageId=message-id defendantIds=1 cIds=0; enrichment not yet implemented",
+        "Received relevant CPR match-updated event messageId=message-id defendantIds=0 cIds=1; enrichment not yet implemented",
+        "Received relevant CPR match-updated event messageId=message-id defendantIds=1 cIds=1; enrichment not yet implemented",
+        "Ignoring CPR match-updated event messageId=message-id reason=no supported identifiers",
+        "Ignoring CPR match-updated event messageId=message-id reason=no supported identifiers",
+      ),
+      appender.list.map { it.formattedMessage },
+    )
+  }
+
+  @Test
+  fun `propagates malformed and incomplete messages`() {
+    listOf(
+      "not json",
+      """{"Type":"Notification"}""",
+      """{"Message":"{}"}""",
+      notification("not json"),
+      notification("""{"eventType":"core-person-record.match.updated"}"""),
+      notification(event("""[{"type":"CRN"}]""")),
+      notification(event("[]").replace(""""version":1,""", "")),
+    ).forEach { message ->
+      assertThrows(JacksonException::class.java) { listener.onMessage(message) }
+    }
+  }
+
+  private fun notification(event: String): String = jsonMapper.writeValueAsString(
+    mapOf("Type" to "Notification", "MessageId" to "message-id", "Message" to event),
+  )
+
+  private fun event(identifiers: String): String = """
+    {"eventType":"core-person-record.match.updated","version":1,"occurredAt":"2026-12-17T09:05:51.890371772Z",
+     "description":"A person record match has changed","personReference":{"identifiers":$identifiers}}
+  """.trimIndent()
+}

@@ -115,6 +115,16 @@ or [raise a PR](https://github.com/ministryofjustice/hmpps-tech-docs).
 
 ## Validating a deployment
 
+### CPR match-updated listener
+
+When enabled, the listener deserializes the SNS envelope and its JSON `Message`
+into a typed match-updated event, including all person identifiers. Identifier
+types are preserved as received; a CRN is not required. The listener logs at INFO
+whether an event contains a `defendantId` or `cId`, or is ignored because it has
+neither. Logs include the SNS message ID and counts, not identifier values.
+Invalid messages fail processing rather than being acknowledged as successfully
+handled. The listener does not yet perform enrichment in response to these events.
+
 ### Defendant enrichment batch job
 
 The generic-service CronJob starts the application with `BATCH_ENABLED=true` and
