@@ -9,14 +9,21 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.verifyNoMoreInteractions
 import org.slf4j.LoggerFactory
 import tools.jackson.core.JacksonException
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.TelemetryService
 import java.time.Instant
 
 class CprMatchUpdatedListenerTest {
   private val jsonMapper = jacksonObjectMapper()
-  private val listener = CprMatchUpdatedListener(jsonMapper)
+  private val telemetryService = mock(TelemetryService::class.java)
+  private val listener = CprMatchUpdatedListener(jsonMapper, telemetryService)
   private val logger = LoggerFactory.getLogger(CprMatchUpdatedListener.Companion::class.java) as Logger
   private val appender = ListAppender<ILoggingEvent>()
 
@@ -100,6 +107,21 @@ class CprMatchUpdatedListenerTest {
       ),
       appender.list.map { it.formattedMessage },
     )
+    verify(telemetryService).trackCprMatchUpdated("message-id", listOf("defendant-secret"), emptyList())
+    verify(telemetryService).trackCprMatchUpdated("message-id", emptyList(), listOf("cid-secret"))
+    verify(telemetryService).trackCprMatchUpdated("message-id", listOf("defendant-secret"), listOf("cid-secret"))
+    verify(telemetryService, times(2)).trackCprMatchUpdated("message-id", emptyList(), emptyList())
+    verifyNoMoreInteractions(telemetryService)
+  }
+
+  @Test
+  fun `passes all matching identifier values to telemetry`() {
+    listener.onMessage(
+      notification(event("""[{"type":"defendantId","value":"d1"},{"type":"defendantId","value":"d2"},{"type":"cId","value":"c1"},{"type":"cId","value":"c2"},{"type":"CRN","value":"crn"}]""")),
+    )
+
+    verify(telemetryService).trackCprMatchUpdated("message-id", listOf("d1", "d2"), listOf("c1", "c2"))
+    verifyNoMoreInteractions(telemetryService)
   }
 
   @Test
@@ -115,6 +137,7 @@ class CprMatchUpdatedListenerTest {
     ).forEach { message ->
       assertThrows(JacksonException::class.java) { listener.onMessage(message) }
     }
+    verifyNoInteractions(telemetryService)
   }
 
   private fun notification(event: String): String = jsonMapper.writeValueAsString(
