@@ -18,6 +18,10 @@ dependencies {
   }
 }
 
+ext["netty.version"] = "4.2.22.Final"
+ext["jackson-2-bom.version"] = "2.21.10"
+ext["jackson-bom.version"] = "3.1.10"
+
 kotlin {
   jvmToolchain(25)
 }
