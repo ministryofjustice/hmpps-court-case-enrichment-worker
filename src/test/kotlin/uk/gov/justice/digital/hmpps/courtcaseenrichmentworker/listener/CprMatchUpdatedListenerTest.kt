@@ -6,24 +6,37 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.doReturn
+import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.verifyNoMoreInteractions
+import org.mockito.Mockito.`when`
 import org.slf4j.LoggerFactory
+import reactor.core.publisher.Mono
 import tools.jackson.core.JacksonException
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentResult
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentSourceType
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentStatus
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.CourtCaseServiceClient
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.courtcase.toPersistenceRequest
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.DefendantEnrichmentProcessor
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.DefendantEnrichmentService
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.TelemetryService
 import java.time.Instant
 
 class CprMatchUpdatedListenerTest {
   private val jsonMapper = jacksonObjectMapper()
   private val telemetryService = mock(TelemetryService::class.java)
-  private val listener = CprMatchUpdatedListener(jsonMapper, telemetryService)
+  private val processor = mock(DefendantEnrichmentProcessor::class.java)
+  private val listener = CprMatchUpdatedListener(jsonMapper, telemetryService, processor)
   private val logger = LoggerFactory.getLogger(CprMatchUpdatedListener.Companion::class.java) as Logger
   private val appender = ListAppender<ILoggingEvent>()
 
@@ -99,9 +112,9 @@ class CprMatchUpdatedListenerTest {
     assertEquals(List(5) { Level.INFO }, appender.list.map { it.level })
     assertEquals(
       listOf(
-        "Received relevant CPR match-updated event messageId=message-id defendantIds=1 cIds=0; enrichment not yet implemented",
-        "Received relevant CPR match-updated event messageId=message-id defendantIds=0 cIds=1; enrichment not yet implemented",
-        "Received relevant CPR match-updated event messageId=message-id defendantIds=1 cIds=1; enrichment not yet implemented",
+        "Received relevant CPR match-updated event messageId=message-id defendantIds=1 cIds=0",
+        "Received relevant CPR match-updated event messageId=message-id defendantIds=0 cIds=1",
+        "Received relevant CPR match-updated event messageId=message-id defendantIds=1 cIds=1",
         "Ignoring CPR match-updated event messageId=message-id reason=no supported identifiers",
         "Ignoring CPR match-updated event messageId=message-id reason=no supported identifiers",
       ),
@@ -112,6 +125,10 @@ class CprMatchUpdatedListenerTest {
     verify(telemetryService).trackCprMatchUpdated("message-id", listOf("defendant-secret"), listOf("cid-secret"))
     verify(telemetryService, times(2)).trackCprMatchUpdated("message-id", emptyList(), emptyList())
     verifyNoMoreInteractions(telemetryService)
+    verify(processor).process(listOf("defendant-secret"), emptyList(), null)
+    verify(processor).process(emptyList(), listOf("cid-secret"), null)
+    verify(processor).process(listOf("defendant-secret"), listOf("cid-secret"), null)
+    verifyNoMoreInteractions(processor)
   }
 
   @Test
@@ -122,6 +139,7 @@ class CprMatchUpdatedListenerTest {
 
     verify(telemetryService).trackCprMatchUpdated("message-id", listOf("d1", "d2"), listOf("c1", "c2"))
     verifyNoMoreInteractions(telemetryService)
+    verify(processor).process(listOf("d1", "d2"), listOf("c1", "c2"), null)
   }
 
   @Test
@@ -138,6 +156,52 @@ class CprMatchUpdatedListenerTest {
       assertThrows(JacksonException::class.java) { listener.onMessage(message) }
     }
     verifyNoInteractions(telemetryService)
+    verifyNoInteractions(processor)
+  }
+
+  @Test
+  fun `enriches and persists each supported identifier before returning`() {
+    val enrichment = mock(DefendantEnrichmentService::class.java)
+    val ccs = mock(CourtCaseServiceClient::class.java)
+    val realListener = CprMatchUpdatedListener(jsonMapper, telemetryService, DefendantEnrichmentProcessor(enrichment, ccs))
+    val cp = EnrichmentResult(EnrichmentSourceType.COMMON_PLATFORM, "d1", EnrichmentStatus.ENRICHED)
+    val libra = EnrichmentResult(EnrichmentSourceType.LIBRA, "c1", EnrichmentStatus.NO_MATCH)
+    `when`(enrichment.enrichCommonPlatformDefendant("d1")).thenReturn(cp)
+    `when`(enrichment.enrichLibraDefendant("c1")).thenReturn(libra)
+    `when`(ccs.persistEnrichmentResult(cp.toPersistenceRequest(null))).thenReturn(Mono.empty())
+    `when`(ccs.persistEnrichmentResult(libra.toPersistenceRequest(null))).thenReturn(Mono.empty())
+
+    realListener.onMessage(notification(event("""[{"type":"cId","value":"c1"},{"type":"defendantId","value":"d1"}]""")))
+
+    val order = inOrder(enrichment, ccs)
+    order.verify(enrichment).enrichCommonPlatformDefendant("d1")
+    order.verify(ccs).persistEnrichmentResult(cp.toPersistenceRequest(null))
+    order.verify(enrichment).enrichLibraDefendant("c1")
+    order.verify(ccs).persistEnrichmentResult(libra.toPersistenceRequest(null))
+    verifyNoMoreInteractions(enrichment, ccs)
+  }
+
+  @Test
+  fun `propagates enrichment and persistence failures for retry`() {
+    val enrichment = mock(DefendantEnrichmentService::class.java)
+    val ccs = mock(CourtCaseServiceClient::class.java)
+    val realListener = CprMatchUpdatedListener(jsonMapper, telemetryService, DefendantEnrichmentProcessor(enrichment, ccs))
+    val message = notification(event("""[{"type":"defendantId","value":"d1"},{"type":"cId","value":"c1"}]"""))
+    val enrichmentError = IllegalStateException("enrichment failed")
+    `when`(enrichment.enrichCommonPlatformDefendant("d1")).thenThrow(enrichmentError)
+
+    assertSame(enrichmentError, assertThrows(IllegalStateException::class.java) { realListener.onMessage(message) })
+    verifyNoInteractions(ccs)
+
+    val cp = EnrichmentResult(EnrichmentSourceType.COMMON_PLATFORM, "d1", EnrichmentStatus.ENRICHED)
+    doReturn(cp).`when`(enrichment).enrichCommonPlatformDefendant("d1")
+    val persistenceError = IllegalStateException("persistence failed")
+    `when`(ccs.persistEnrichmentResult(cp.toPersistenceRequest(null))).thenReturn(Mono.error(persistenceError))
+
+    assertSame(persistenceError, assertThrows(IllegalStateException::class.java) { realListener.onMessage(message) })
+    verify(enrichment, times(2)).enrichCommonPlatformDefendant("d1")
+    verify(ccs).persistEnrichmentResult(cp.toPersistenceRequest(null))
+    verifyNoMoreInteractions(enrichment, ccs)
   }
 
   private fun notification(event: String): String = jsonMapper.writeValueAsString(

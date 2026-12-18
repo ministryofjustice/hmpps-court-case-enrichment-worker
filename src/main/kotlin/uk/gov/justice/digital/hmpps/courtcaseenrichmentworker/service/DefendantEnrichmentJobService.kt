@@ -5,9 +5,7 @@ import org.springframework.stereotype.Service
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.config.DefendantEnrichmentProperties
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentResult
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.resource.model.DefendantEnrichmentJobResult
-import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.CourtCaseServiceClient
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.ServiceCallSummary
-import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.courtcase.toPersistenceRequest
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -16,8 +14,7 @@ import java.util.UUID
 class DefendantEnrichmentJobService(
   private val enrichmentTargetService: EnrichmentTargetService,
   private val clock: Clock,
-  private val defendantEnrichmentService: DefendantEnrichmentService,
-  private val courtCaseServiceClient: CourtCaseServiceClient,
+  private val defendantEnrichmentProcessor: DefendantEnrichmentProcessor,
   private val defendantEnrichmentProperties: DefendantEnrichmentProperties,
 ) {
   fun enrichDefendants(): DefendantEnrichmentJobResult {
@@ -86,15 +83,7 @@ class DefendantEnrichmentJobService(
       cids.size,
     )
 
-    val results = defendantIds.map { defendantId ->
-      defendantEnrichmentService.enrichCommonPlatformDefendant(defendantId).also {
-        courtCaseServiceClient.persistEnrichmentResult(it.toPersistenceRequest(runId)).block()
-      }
-    } + cids.map { cId ->
-      defendantEnrichmentService.enrichLibraDefendant(cId).also {
-        courtCaseServiceClient.persistEnrichmentResult(it.toPersistenceRequest(runId)).block()
-      }
-    }
+    val results = defendantEnrichmentProcessor.process(defendantIds, cids, runId)
 
     log.info(
       "Completed court enrichment runId={} courtCode={} defendantIdsFetched={} cidsFetched={} defendantIdsProcessed={} cidsProcessed={} persistedResults={}",

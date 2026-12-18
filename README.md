@@ -122,8 +122,10 @@ into a typed match-updated event, including all person identifiers. Identifier
 types are preserved as received; a CRN is not required. The listener logs at INFO
 whether an event contains a `defendantId` or `cId`, or is ignored because it has
 neither. Logs include the SNS message ID and counts, not identifier values.
-Invalid messages fail processing rather than being acknowledged as successfully
-handled. The listener does not yet perform enrichment in response to these events.
+For relevant events, it enriches and persists each supported identifier using the
+same processing as the batch job, without a batch job ID. Invalid messages and
+enrichment or persistence failures fail processing so the message can be retried.
+Retries may repeat work already completed for earlier identifiers.
 It also sends `PiCCprMatchUpdatedRelevant` or `PiCCprMatchUpdatedIgnored` custom
 events to Application Insights, with the SNS message ID and any `defendantIds`
 and `cIds` as comma-separated values. These identifier values are personal data;

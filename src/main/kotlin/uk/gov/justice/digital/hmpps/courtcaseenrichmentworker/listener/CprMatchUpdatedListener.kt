@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import tools.jackson.databind.ObjectMapper
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.DefendantEnrichmentProcessor
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.TelemetryService
 
 @ConditionalOnProperty(name = ["cpr-match-updated.enabled"], havingValue = "true")
@@ -12,6 +13,7 @@ import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.TelemetryS
 class CprMatchUpdatedListener(
   private val jsonMapper: ObjectMapper,
   private val telemetryService: TelemetryService,
+  private val defendantEnrichmentProcessor: DefendantEnrichmentProcessor,
 ) {
 
   @SqsListener("cprmatchupdated", factory = "hmppsQueueContainerFactoryProxy")
@@ -26,11 +28,12 @@ class CprMatchUpdatedListener(
 
     if (defendantIds.isNotEmpty() || cIds.isNotEmpty()) {
       LOG.info(
-        "Received relevant CPR match-updated event messageId={} defendantIds={} cIds={}; enrichment not yet implemented",
+        "Received relevant CPR match-updated event messageId={} defendantIds={} cIds={}",
         notification.messageId,
         defendantIds.size,
         cIds.size,
       )
+      defendantEnrichmentProcessor.process(defendantIds, cIds)
     } else {
       LOG.info(
         "Ignoring CPR match-updated event messageId={} reason=no supported identifiers",
