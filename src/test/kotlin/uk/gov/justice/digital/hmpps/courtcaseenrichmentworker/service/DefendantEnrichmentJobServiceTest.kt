@@ -11,6 +11,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.verifyNoMoreInteractions
 import org.mockito.Mockito.`when`
+import org.springframework.http.HttpHeaders
+import org.springframework.web.reactive.function.client.WebClientResponseException
 import reactor.core.publisher.Mono
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.config.DefendantEnrichmentProperties
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentResult
@@ -134,6 +136,26 @@ class DefendantEnrichmentJobServiceTest {
     order.verify(enrichment).enrichCommonPlatformDefendant("cp1")
     order.verify(ccs).persistEnrichmentResult(any(PersistEnrichmentResultRequest::class.java) ?: placeholderRequest)
     verifyNoMoreInteractions(enrichment)
+  }
+
+  @Test
+  fun `missing CCS targets are skipped and excluded from persisted result counts`() {
+    `when`(ccs.getDefendantIds(from, to, "B03DE")).thenReturn(Mono.just(DefendantIdsResponse(listOf("cp1", "cp2"))))
+    `when`(ccs.getCids(from, to, "B03DE")).thenReturn(Mono.just(CidsResponse(emptyList())))
+    val missing = EnrichmentResult(EnrichmentSourceType.COMMON_PLATFORM, "cp1", EnrichmentStatus.ENRICHED)
+    val persisted = missing.copy(targetId = "cp2")
+    `when`(enrichment.enrichCommonPlatformDefendant("cp1")).thenReturn(missing)
+    `when`(enrichment.enrichCommonPlatformDefendant("cp2")).thenReturn(persisted)
+    val error = WebClientResponseException.create(404, "Not Found", HttpHeaders.EMPTY, byteArrayOf(), null)
+    `when`(ccs.persistEnrichmentResult(any(PersistEnrichmentResultRequest::class.java) ?: placeholderRequest))
+      .thenReturn(Mono.error(error), Mono.empty())
+
+    val result = service.enrichDefendants()
+
+    assertEquals("ENRICHMENT_COMPLETED", result.status)
+    assertEquals(2L, result.defendantIdsProcessed)
+    assertEquals(1L, result.persistedResults)
+    assertEquals(listOf(persisted), result.results)
   }
 
   @Test
