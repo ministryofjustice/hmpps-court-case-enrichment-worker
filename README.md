@@ -123,8 +123,12 @@ types are preserved as received; a CRN is not required. The listener logs at INF
 whether an event contains a `defendantId` or `cId`, or is ignored because it has
 neither. Logs include the SNS message ID and counts, not identifier values.
 For relevant events, it enriches and persists each supported identifier using the
-same processing as the batch job, without a batch job ID. Invalid messages and
-enrichment or persistence failures fail processing so the message can be retried.
+same processing as the batch job, without a batch job ID. A CCS persistence 404
+is logged without a stack trace and the missing target is skipped; remaining
+identifiers are still processed and the message can be acknowledged. Batch jobs
+also skip persistence 404s, excluding skipped targets from persisted results.
+Invalid messages and all other enrichment
+or persistence failures fail processing so the message can be retried.
 Retries may repeat work already completed for earlier identifiers.
 It also sends `PiCCprMatchUpdatedRelevant` or `PiCCprMatchUpdatedIgnored` custom
 events to Application Insights, with the SNS message ID and any `defendantIds`
