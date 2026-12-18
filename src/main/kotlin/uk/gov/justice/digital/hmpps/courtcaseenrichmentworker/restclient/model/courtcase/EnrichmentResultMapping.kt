@@ -3,7 +3,7 @@ package uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.restclient.model.
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichedMatchType
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentResult
 
-fun EnrichmentResult.toPersistenceRequest(jobRunId: String): PersistEnrichmentResultRequest = PersistEnrichmentResultRequest(
+fun EnrichmentResult.toPersistenceRequest(jobRunId: String?): PersistEnrichmentResultRequest = PersistEnrichmentResultRequest(
   sourceType = sourceType,
   targetId = targetId,
   status = status,

@@ -32,8 +32,7 @@ class DefendantEnrichmentJobServiceTest {
   private val service = DefendantEnrichmentJobService(
     EnrichmentTargetService(ccs),
     clock,
-    enrichment,
-    ccs,
+    DefendantEnrichmentProcessor(enrichment, ccs),
     DefendantEnrichmentProperties().apply { courtCodes = listOf("B03DE") },
   )
   private val from = LocalDate.of(2026, 10, 14)
@@ -89,8 +88,7 @@ class DefendantEnrichmentJobServiceTest {
     val multiCourtService = DefendantEnrichmentJobService(
       EnrichmentTargetService(ccs),
       clock,
-      enrichment,
-      ccs,
+      DefendantEnrichmentProcessor(enrichment, ccs),
       DefendantEnrichmentProperties().apply { courtCodes = listOf("B03DE", "B10JQ") },
     )
     `when`(ccs.getDefendantIds(from, to, "B03DE")).thenReturn(Mono.just(DefendantIdsResponse(listOf("cp1"))))

@@ -17,7 +17,7 @@ generic-service:
 
   env:
     SPRING_PROFILES_ACTIVE: "preprod"
-    CPR_MATCH_UPDATED_ENABLED: "true"
+    CPR_MATCH_UPDATED_ENABLED: "false"
     DEFENDANT_ENRICHMENT_COURT_CODES: "B03DE,B20BL,C20WO"
     APPLICATIONINSIGHTS_CONFIGURATION_FILE: "applicationinsights.dev.json"
     HMPPS_AUTH_URL: "https://sign-in-preprod.hmpps.service.justice.gov.uk/auth"

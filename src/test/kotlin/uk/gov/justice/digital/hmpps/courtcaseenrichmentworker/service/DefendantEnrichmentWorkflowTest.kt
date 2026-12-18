@@ -101,8 +101,10 @@ class DefendantEnrichmentWorkflowTest {
     val job = DefendantEnrichmentJobService(
       EnrichmentTargetService(CourtCaseServiceClient(webClient, timeout, postEnrichmentUrl = "/enrichment-results", persistenceTimeout = Duration.ofSeconds(60), retry = ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5)))),
       Clock.fixed(Instant.parse("2026-10-14T04:00:00Z"), ZoneOffset.UTC),
-      enrichment,
-      CourtCaseServiceClient(webClient, timeout, postEnrichmentUrl = "/enrichment-results", persistenceTimeout = Duration.ofSeconds(60), retry = ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5))),
+      DefendantEnrichmentProcessor(
+        enrichment,
+        CourtCaseServiceClient(webClient, timeout, postEnrichmentUrl = "/enrichment-results", persistenceTimeout = Duration.ofSeconds(60), retry = ServiceClientRetry(maxRetries = 3, initialBackoff = Duration.ofMillis(200), maxBackoff = Duration.ofSeconds(5))),
+      ),
       DefendantEnrichmentProperties().apply { courtCodes = listOf("B03DE") },
     )
 
