@@ -293,6 +293,9 @@ No raw CPR or Offender Search response objects are part of the contract.
 
 Any 2xx response acknowledges the write; the response body is discarded.
 Non-2xx responses, including redirects, and transport/timeouts are propagated.
+Rejected HTTP writes are logged with `sourceType` and `targetId` (the Common Platform
+defendantId or Libra cId) to identify the failing target. These identifiers are
+personal data; response bodies remain excluded from logs.
 Writes have a 60-second default timeout and **no automatic retries** because CCS write
 idempotency is not defined. A timeout may mean the write succeeded at CCS; do not
 blindly replay it.

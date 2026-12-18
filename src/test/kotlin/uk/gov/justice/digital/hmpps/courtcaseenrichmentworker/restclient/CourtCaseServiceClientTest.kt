@@ -290,9 +290,9 @@ class CourtCaseServiceClientTest {
     server.verify(1, postRequestedFor(urlEqualTo("/enrichment-results")))
     assertThat(appender.list).hasSize(1)
     assertThat(appender.list.single().formattedMessage)
-      .contains("CCS persistence rejected", "runId=run-123", "sourceType=COMMON_PLATFORM", "enrichmentStatus=ENRICHED", "httpStatus=$status")
+      .contains("CCS persistence rejected", "runId=run-123", "sourceType=COMMON_PLATFORM", "targetId=target-123", "enrichmentStatus=ENRICHED", "httpStatus=$status")
       .contains("responseBytes=14", "responseErrorHints=[]", "responseFieldHints=[]")
-      .doesNotContain("write rejected", "target-123")
+      .doesNotContain("write rejected")
     assertThat(appender.list.single().throwableProxy).isNull()
   }
 
@@ -328,13 +328,14 @@ class CourtCaseServiceClientTest {
     )
 
     val error = assertThrows(WebClientResponseException::class.java) {
-      client.persistEnrichmentResult(persistenceRequest().copy(targetId = "sensitive-target")).block()
+      client.persistEnrichmentResult(persistenceRequest()).block()
     }
 
     assertEquals(responseBody, error.responseBodyAsString)
     assertThat(appender.list).hasSize(1)
     assertThat(appender.list.single().level).isEqualTo(Level.WARN)
     assertThat(appender.list.single().formattedMessage)
+      .contains("targetId=target-123")
       .contains("responseErrorHints=[JSON parse error, Cannot deserialize]", "responseFieldHints=[defendant, sex]")
       .contains("responseBytes=${responseBody.toByteArray().size}")
       .doesNotContain("sensitive", "Sensitive Name", "1990-01-01", "forged-log-entry", "unknownField", "\r", "\n")

@@ -57,9 +57,10 @@ class CourtCaseServiceClient(
       .toList()
     val constraintCodes = VALIDATION_CODES.findAll(responseText).map { it.groupValues[1] }.toList()
     log.warn(
-      "CCS persistence rejected runId={} sourceType={} enrichmentStatus={} httpStatus={} responseBytes={} responseErrorHints={} responseFieldHints={} responseValidationFields={} responseConstraintHints={}",
+      "CCS persistence rejected runId={} sourceType={} targetId={} enrichmentStatus={} httpStatus={} responseBytes={} responseErrorHints={} responseFieldHints={} responseValidationFields={} responseConstraintHints={}",
       body.jobRunId,
       body.sourceType,
+      body.targetId,
       body.status,
       error.statusCode.value(),
       error.responseBodyAsByteArray.size,
