@@ -115,6 +115,11 @@ or [raise a PR](https://github.com/ministryofjustice/hmpps-tech-docs).
 
 ## Validating a deployment
 
+Enrichment logs include the MDC field `enrichmentSource`: `public-rest-api` for enrichment
+API requests, `cpr-match-updated-queue` for CPR match-updated messages, and
+`enrich-defendants-batch` for the defendant enrichment batch job. The source is
+propagated to reactive downstream-client logs.
+
 ### CPR match-updated listener
 
 When enabled, the listener deserializes the SNS envelope and its JSON `Message`

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
@@ -19,9 +20,11 @@ import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.verifyNoMoreInteractions
 import org.mockito.Mockito.`when`
 import org.slf4j.LoggerFactory
+import org.slf4j.MDC
 import reactor.core.publisher.Mono
 import tools.jackson.core.JacksonException
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.config.ENRICHMENT_SOURCE
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentResult
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentSourceType
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.model.EnrichmentStatus
@@ -140,6 +143,30 @@ class CprMatchUpdatedListenerTest {
     verify(telemetryService).trackCprMatchUpdated("message-id", listOf("d1", "d2"), listOf("c1", "c2"))
     verifyNoMoreInteractions(telemetryService)
     verify(processor).process(listOf("d1", "d2"), listOf("c1", "c2"), null)
+  }
+
+  @Test
+  fun `scopes CPR match updated queue source to message processing and restores it on failure`() {
+    val previous = MDC.get(ENRICHMENT_SOURCE)
+    MDC.put(ENRICHMENT_SOURCE, "previous")
+    val failure = IllegalStateException("failure")
+    try {
+      doAnswer {
+        assertEquals("cpr-match-updated-queue", MDC.get(ENRICHMENT_SOURCE))
+        throw failure
+      }.`when`(processor).process(listOf("d1"), emptyList(), null)
+
+      assertSame(
+        failure,
+        assertThrows(IllegalStateException::class.java) {
+          listener.onMessage(notification(event("""[{"type":"defendantId","value":"d1"}]""")))
+        },
+      )
+      assertEquals("cpr-match-updated-queue", appender.list.single().mdcPropertyMap[ENRICHMENT_SOURCE])
+      assertEquals("previous", MDC.get(ENRICHMENT_SOURCE))
+    } finally {
+      if (previous == null) MDC.remove(ENRICHMENT_SOURCE) else MDC.put(ENRICHMENT_SOURCE, previous)
+    }
   }
 
   @Test

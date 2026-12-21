@@ -21,6 +21,15 @@ class RequestLoggingFilter : OncePerRequestFilter() {
   }
 
   override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, filterChain: FilterChain) {
+    val path = request.requestURI.removePrefix(request.contextPath)
+    if (path.startsWith("/enrichment/")) {
+      withEnrichmentSource(EnrichmentOrigin.PUBLIC_REST_API) { logRequest(request, response, filterChain) }
+    } else {
+      logRequest(request, response, filterChain)
+    }
+  }
+
+  private fun logRequest(request: HttpServletRequest, response: HttpServletResponse, filterChain: FilterChain) {
     val requestId = UUID.randomUUID().toString()
     val previousRequestId = MDC.get("requestId")
     val started = System.nanoTime()

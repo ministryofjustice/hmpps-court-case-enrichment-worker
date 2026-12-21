@@ -25,12 +25,15 @@ class RequestLoggingFilterTest {
   private val filter = RequestLoggingFilter()
   private var originalLevel: Level? = null
   private var originalRequestId: String? = null
+  private var originalEnrichmentSource: String? = null
 
   @BeforeEach
   fun setUp() {
     originalLevel = logger.level
     originalRequestId = MDC.get("requestId")
+    originalEnrichmentSource = MDC.get(ENRICHMENT_SOURCE)
     MDC.remove("requestId")
+    MDC.remove(ENRICHMENT_SOURCE)
     logger.level = Level.INFO
     appender.start()
     logger.addAppender(appender)
@@ -42,6 +45,7 @@ class RequestLoggingFilterTest {
     logger.detachAppender(appender)
     appender.stop()
     if (originalRequestId == null) MDC.remove("requestId") else MDC.put("requestId", originalRequestId)
+    if (originalEnrichmentSource == null) MDC.remove(ENRICHMENT_SOURCE) else MDC.put(ENRICHMENT_SOURCE, originalEnrichmentSource)
   }
 
   @Test
@@ -56,6 +60,7 @@ class RequestLoggingFilterTest {
 
     filter.doFilter(request, response) { _, _ ->
       requestId = MDC.get("requestId")
+      assertThat(MDC.get(ENRICHMENT_SOURCE)).isEqualTo("public-rest-api")
       response.writer.write("sensitive-response")
     }
 
@@ -65,9 +70,11 @@ class RequestLoggingFilterTest {
     assertThat(messages[0]).isEqualTo("Incoming request method=GET path=/enrichment/libra/abc123")
     assertThat(messages[1]).contains("Completed request method=GET path=/enrichment/libra/abc123", "httpStatus=200", "elapsedMs=")
     assertThat(appender.list.map { it.mdcPropertyMap["requestId"] }).containsOnly(requestId)
+    assertThat(appender.list.map { it.mdcPropertyMap[ENRICHMENT_SOURCE] }).containsOnly("public-rest-api")
     assertThat(messages.joinToString()).doesNotContain("sensitive")
     assertThat(response.contentAsString).isEqualTo("sensitive-response")
     assertThat(MDC.get("requestId")).isNull()
+    assertThat(MDC.get(ENRICHMENT_SOURCE)).isNull()
   }
 
   @ParameterizedTest
@@ -75,6 +82,7 @@ class RequestLoggingFilterTest {
   fun `logs response severity by status`(status: Int, level: String) {
     val response = MockHttpServletResponse()
     filter.doFilter(MockHttpServletRequest("POST", "/unknown"), response) { _, _ ->
+      assertThat(MDC.get(ENRICHMENT_SOURCE)).isNull()
       response.status = status
     }
 
@@ -86,11 +94,15 @@ class RequestLoggingFilterTest {
   @Test
   fun `propagates unhandled failure and restores previous MDC`() {
     MDC.put("requestId", "previous")
+    MDC.put(ENRICHMENT_SOURCE, "previous")
     val error = ServletException("sensitive-message")
     assertSame(
       error,
       assertThrows(ServletException::class.java) {
-        filter.doFilter(MockHttpServletRequest("POST", "/jobs/enrich-defendants"), MockHttpServletResponse()) { _, _ -> throw error }
+        filter.doFilter(MockHttpServletRequest("GET", "/enrichment/libra/id"), MockHttpServletResponse()) { _, _ ->
+          assertThat(MDC.get(ENRICHMENT_SOURCE)).isEqualTo("public-rest-api")
+          throw error
+        }
       },
     )
 
@@ -98,6 +110,7 @@ class RequestLoggingFilterTest {
     assertThat(appender.list.last().formattedMessage).contains("httpStatus=500").doesNotContain("sensitive-message")
     assertThat(appender.list.last().throwableProxy).isNull()
     assertThat(MDC.get("requestId")).isEqualTo("previous")
+    assertThat(MDC.get(ENRICHMENT_SOURCE)).isEqualTo("previous")
   }
 
   @ParameterizedTest
