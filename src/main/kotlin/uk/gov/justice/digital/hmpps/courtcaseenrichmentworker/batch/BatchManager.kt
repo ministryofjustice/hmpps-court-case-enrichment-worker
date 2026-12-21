@@ -7,6 +7,8 @@ import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.event.ContextRefreshedEvent
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Service
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.config.EnrichmentOrigin
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.config.withEnrichmentSource
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.DefendantEnrichmentJobService
 
 enum class BatchType {
@@ -33,10 +35,15 @@ class BatchManager(
   }
 
   fun runBatchJob(batchType: BatchType) {
-    LOG.info("Running batch job type {}", batchType)
-    when (batchType) {
-      BatchType.ENRICH_DEFENDANTS -> defendantEnrichmentJobService.enrichDefendants()
+    val source = when (batchType) {
+      BatchType.ENRICH_DEFENDANTS -> EnrichmentOrigin.ENRICH_DEFENDANTS_BATCH
     }
-    LOG.info("Finished batch job type {}", batchType)
+    withEnrichmentSource(source) {
+      LOG.info("Running batch job type {}", batchType)
+      when (batchType) {
+        BatchType.ENRICH_DEFENDANTS -> defendantEnrichmentJobService.enrichDefendants()
+      }
+      LOG.info("Finished batch job type {}", batchType)
+    }
   }
 }

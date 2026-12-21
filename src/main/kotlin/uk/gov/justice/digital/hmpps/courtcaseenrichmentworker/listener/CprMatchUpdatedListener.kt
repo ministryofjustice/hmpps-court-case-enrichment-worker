@@ -5,6 +5,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import tools.jackson.databind.ObjectMapper
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.config.EnrichmentOrigin
+import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.config.withEnrichmentSource
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.DefendantEnrichmentProcessor
 import uk.gov.justice.digital.hmpps.courtcaseenrichmentworker.service.TelemetryService
 
@@ -17,7 +19,7 @@ class CprMatchUpdatedListener(
 ) {
 
   @SqsListener("cprmatchupdated", factory = "hmppsQueueContainerFactoryProxy")
-  fun onMessage(message: String) {
+  fun onMessage(message: String) = withEnrichmentSource(EnrichmentOrigin.CPR_MATCH_UPDATED_QUEUE) {
     val notification = jsonMapper.readValue(message, SnsNotification::class.java)
     val event = parseMessage(notification)
     val identifiers = event.personReference.identifiers
